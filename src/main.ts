@@ -37,9 +37,11 @@ async function run(): Promise<void> {
   let bot: Bot | null = null
   try {
     bot = new Bot(options)
-  } catch (e: any) {
+  } catch (e: unknown) {
     core.warning(
-      `Skipped: failed to create bot, please check your openai_api_key: ${e}, backtrace: ${e.stack}`
+      `Skipped: failed to create bot, please check your openai_api_key: ${e}, backtrace: ${
+        e instanceof Error ? e.stack : ''
+      }`
     )
     return
   }
@@ -58,11 +60,11 @@ async function run(): Promise<void> {
     } else {
       core.warning('Skipped: this action only works on push event')
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e instanceof Error) {
       core.setFailed(`Failed to run: ${e.message}, backtrace: ${e.stack}`)
     } else {
-      core.setFailed(`Failed to run: ${e}, backtrace: ${e.stack}`)
+      core.setFailed(`Failed to run: ${e}`)
     }
   }
 }
@@ -71,7 +73,7 @@ process
   .on('unhandledRejection', (reason, p) => {
     core.warning(`Unhandled Rejection at Promise: ${reason}, promise is ${p}`)
   })
-  .on('uncaughtException', (e: any) => {
+  .on('uncaughtException', (e: Error) => {
     core.warning(`Uncaught Exception thrown: ${e}, backtrace: ${e.stack}`)
   })
 

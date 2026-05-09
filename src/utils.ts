@@ -1,10 +1,10 @@
 import * as core from '@actions/core'
 
-export const retry = async (
-  fn: Function,
-  args: any[],
+export const retry = async <T>(
+  fn: (...args: unknown[]) => Promise<T>,
+  args: unknown[],
   times: number
-): Promise<any> => {
+): Promise<T> => {
   for (let i = 0; i < times; i++) {
     try {
       return await fn(...args)
@@ -16,4 +16,5 @@ export const retry = async (
       continue
     }
   }
+  throw new Error('retry: exhausted all attempts without success')
 }

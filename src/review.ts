@@ -18,7 +18,7 @@ export const codeReview = async (
   bot: Bot,
   options: Options,
   prompts: Prompts
-) => {
+): Promise<void> => {
   const commenter: Commenter = new Commenter()
 
   const openai_concurrency_limit = pLimit(options.openai_concurrency_limit)
@@ -354,9 +354,11 @@ Tips:
               } else {
                 ins.comment_chain = 'no previous comments'
               }
-            } catch (e: any) {
+            } catch (e: unknown) {
               core.warning(
-                `Failed to get comments: ${e}, skipping. backtrace: ${e.stack}`
+                `Failed to get comments: ${e}, skipping. backtrace: ${
+                  e instanceof Error ? e.stack : ''
+                }`
               )
             }
 
@@ -380,9 +382,9 @@ Tips:
                 line,
                 `${response}`
               )
-            } catch (e: any) {
+            } catch (e: unknown) {
               core.warning(`Failed to comment: ${e}, skipping.
-        backtrace: ${e.stack}
+        backtrace: ${e instanceof Error ? e.stack : ''}
         filename: ${filename}
         line: ${line}
         patch: ${patch}`)

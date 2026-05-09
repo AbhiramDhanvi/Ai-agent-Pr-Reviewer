@@ -3,7 +3,7 @@ import './fetch-polyfill.js'
 import * as core from '@actions/core'
 import * as openai from 'chatgpt'
 import * as optionsJs from './options.js'
-import * as utils from './utils.js'
+import {retry} from './utils.js'
 
 // define type to save parentMessageId and conversationId
 export type Ids = {
@@ -40,11 +40,12 @@ export class Bot {
     let response = ''
     try {
       ;[response, new_ids] = await this.chat_(message, ids)
-    } catch (e: any) {
-      core.warning(`Failed to chat: ${e}, backtrace: ${e.stack}`)
-    } finally {
-      return [response, new_ids]
+    } catch (e: unknown) {
+      core.warning(
+        `Failed to chat: ${e}, backtrace: ${e instanceof Error ? e.stack : ''}`
+      )
     }
+    return [response, new_ids]
   }
 
   private chat_ = async (message: string, ids: Ids): Promise<[string, Ids]> => {
@@ -67,14 +68,20 @@ export class Bot {
         opts.parentMessageId = ids.parentMessageId
       }
       try {
-        response = await utils.retry(
-          this.api.sendMessage.bind(this.api),
+        response = await retry(
+          this.api.sendMessage.bind(this.api) as (
+            ...args: unknown[]
+          ) => Promise<openai.ChatMessage>,
           [message, opts],
           this.options.openai_retries
         )
-      } catch (e: any) {
+      } catch (e: unknown) {
         core.info(
-          `response: ${response}, failed to stringify: ${e}, backtrace: ${e.stack}`
+          `response: ${JSON.stringify(
+            response
+          )}, failed to stringify: ${e}, backtrace: ${
+            e instanceof Error ? e.stack : ''
+          }`
         )
       }
       const end = Date.now()

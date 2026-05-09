@@ -25,11 +25,28 @@ export const DESCRIPTION_TAG =
 export const DESCRIPTION_TAG_END =
   '<!-- end of auto-generated comment: release notes by openai -->'
 
+// Minimal shape of a PR/issue comment returned by Octokit
+export interface ReviewComment {
+  id: number
+  body: string
+  path?: string
+  line?: number
+  in_reply_to_id?: number
+  user: {
+    login: string
+  }
+}
+
+export interface IssueComment {
+  id: number
+  body?: string
+}
+
 export class Commenter {
   /**
    * @param mode Can be "create", "replace", "append" and "prepend". Default is "replace".
    */
-  async comment(message: string, tag: string, mode: string) {
+  async comment(message: string, tag: string, mode: string): Promise<void> {
     let target: number
     if (context.payload.pull_request) {
       target = context.payload.pull_request.number
@@ -66,7 +83,7 @@ ${tag}`
     }
   }
 
-  get_description(description: string) {
+  get_description(description: string): string {
     // remove our summary from description by looking for description_tag and description_tag_end
     const start = description.indexOf(DESCRIPTION_TAG)
     const end = description.indexOf(DESCRIPTION_TAG_END)
@@ -79,7 +96,10 @@ ${tag}`
     return description
   }
 
-  async update_description(pull_number: number, message: string) {
+  async update_description(
+    pull_number: number,
+    message: string
+  ): Promise<void> {
     // add this response to the description field of the PR as release notes by looking
     // for the tag (marker)
     try {
@@ -121,7 +141,7 @@ ${tag}`
           body: new_description
         })
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       core.warning(
         `Failed to get PR: ${e}, skipping adding release notes to description.`
       )
@@ -135,7 +155,7 @@ ${tag}`
     line: number,
     message: string,
     tag: string = COMMENT_TAG
-  ) {
+  ): Promise<void> {
     message = `${COMMENT_GREETING}
 
 ${message}
@@ -169,16 +189,16 @@ ${tag}`
           line
         })
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       core.warning(`Failed to post review comment: ${e}`)
     }
   }
 
   async review_comment_reply(
     pull_number: number,
-    top_level_comment: any,
+    top_level_comment: ReviewComment,
     message: string
-  ) {
+  ): Promise<void> {
     const reply = `${COMMENT_GREETING}
 
 ${message}
@@ -194,7 +214,7 @@ ${COMMENT_REPLY_TAG}
         body: reply,
         comment_id: top_level_comment.id
       })
-    } catch (error) {
+    } catch (error: unknown) {
       core.warning(`Failed to reply to the top-level comment ${error}`)
       try {
         await octokit.pulls.createReplyForReviewComment({
@@ -204,7 +224,7 @@ ${COMMENT_REPLY_TAG}
           body: `Could not post the reply to the top-level comment due to the following error: ${error}`,
           comment_id: top_level_comment.id
         })
-      } catch (e) {
+      } catch (e: unknown) {
         core.warning(`Failed to reply to the top-level comment ${e}`)
       }
     }
@@ -222,15 +242,19 @@ ${COMMENT_REPLY_TAG}
           body: newBody
         })
       }
-    } catch (error) {
+    } catch (error: unknown) {
       core.warning(`Failed to update the top-level comment ${error}`)
     }
   }
 
-  async get_comments_at_line(pull_number: number, path: string, line: number) {
+  async get_comments_at_line(
+    pull_number: number,
+    path: string,
+    line: number
+  ): Promise<ReviewComment[]> {
     const comments = await this.list_review_comments(pull_number)
     return comments.filter(
-      (comment: any) =>
+      (comment: ReviewComment) =>
         comment.path === path && comment.line === line && comment.body !== ''
     )
   }
@@ -239,8 +263,8 @@ ${COMMENT_REPLY_TAG}
     pull_number: number,
     path: string,
     line: number,
-    tag: string = ''
-  ) {
+    tag = ''
+  ): Promise<string> {
     const existing_comments = await this.get_comments_at_line(
       pull_number,
       path,
@@ -274,12 +298,12 @@ ${chain}
   }
 
   async compose_conversation_chain(
-    reviewComments: any[],
-    topLevelComment: any
-  ) {
+    reviewComments: ReviewComment[],
+    topLevelComment: ReviewComment
+  ): Promise<string> {
     const conversationChain = reviewComments
-      .filter((cmt: any) => cmt.in_reply_to_id === topLevelComment.id)
-      .map((cmt: any) => `${cmt.user.login}: ${cmt.body}`)
+      .filter((cmt: ReviewComment) => cmt.in_reply_to_id === topLevelComment.id)
+      .map((cmt: ReviewComment) => `${cmt.user.login}: ${cmt.body}`)
 
     conversationChain.unshift(
       `${topLevelComment.user.login}: ${topLevelComment.body}`
@@ -288,7 +312,10 @@ ${chain}
     return conversationChain.join('\n---\n')
   }
 
-  async get_conversation_chain(pull_number: number, comment: any) {
+  async get_conversation_chain(
+    pull_number: number,
+    comment: ReviewComment
+  ): Promise<{chain: string; topLevelComment: ReviewComment | null}> {
     try {
       const review_comments = await this.list_review_comments(pull_number)
       const top_level_comment = await this.get_top_level_comment(
@@ -300,7 +327,7 @@ ${chain}
         top_level_comment
       )
       return {chain, topLevelComment: top_level_comment}
-    } catch (e: any) {
+    } catch (e: unknown) {
       core.warning(`Failed to get conversation chain: ${e}`)
       return {
         chain: '',
@@ -309,12 +336,15 @@ ${chain}
     }
   }
 
-  async get_top_level_comment(reviewComments: any[], comment: any) {
+  async get_top_level_comment(
+    reviewComments: ReviewComment[],
+    comment: ReviewComment
+  ): Promise<ReviewComment> {
     let top_level_comment = comment
 
     while (top_level_comment.in_reply_to_id) {
       const parent_comment = reviewComments.find(
-        (cmt: any) => cmt.id === top_level_comment.in_reply_to_id
+        (cmt: ReviewComment) => cmt.id === top_level_comment.in_reply_to_id
       )
 
       if (parent_comment) {
@@ -327,8 +357,8 @@ ${chain}
     return top_level_comment
   }
 
-  async list_review_comments(target: number) {
-    const all_comments: any[] = []
+  async list_review_comments(target: number): Promise<ReviewComment[]> {
+    const all_comments: ReviewComment[] = []
     let page = 1
     try {
       for (;;) {
@@ -339,7 +369,7 @@ ${chain}
           page,
           per_page: 100
         })
-        all_comments.push(...comments)
+        all_comments.push(...(comments as ReviewComment[]))
         page++
         if (!comments || comments.length < 100) {
           break
@@ -347,13 +377,13 @@ ${chain}
       }
 
       return all_comments
-    } catch (e: any) {
-      console.warn(`Failed to list review comments: ${e}`)
+    } catch (e: unknown) {
+      core.warning(`Failed to list review comments: ${e}`)
       return all_comments
     }
   }
 
-  async create(body: string, target: number) {
+  async create(body: string, target: number): Promise<void> {
     try {
       await octokit.issues.createComment({
         owner: repo.owner,
@@ -361,12 +391,12 @@ ${chain}
         issue_number: target,
         body
       })
-    } catch (e: any) {
+    } catch (e: unknown) {
       core.warning(`Failed to create comment: ${e}`)
     }
   }
 
-  async replace(body: string, tag: string, target: number) {
+  async replace(body: string, tag: string, target: number): Promise<void> {
     try {
       const cmt = await this.find_comment_with_tag(tag, target)
       if (cmt) {
@@ -379,12 +409,12 @@ ${chain}
       } else {
         await this.create(body, target)
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       core.warning(`Failed to replace comment: ${e}`)
     }
   }
 
-  async append(body: string, tag: string, target: number) {
+  async append(body: string, tag: string, target: number): Promise<void> {
     try {
       const cmt = await this.find_comment_with_tag(tag, target)
       if (cmt) {
@@ -392,17 +422,17 @@ ${chain}
           owner: repo.owner,
           repo: repo.repo,
           comment_id: cmt.id,
-          body: `${cmt.body} ${body}`
+          body: `${cmt.body ?? ''} ${body}`
         })
       } else {
         await this.create(body, target)
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       core.warning(`Failed to append comment: ${e}`)
     }
   }
 
-  async prepend(body: string, tag: string, target: number) {
+  async prepend(body: string, tag: string, target: number): Promise<void> {
     try {
       const cmt = await this.find_comment_with_tag(tag, target)
       if (cmt) {
@@ -410,17 +440,20 @@ ${chain}
           owner: repo.owner,
           repo: repo.repo,
           comment_id: cmt.id,
-          body: `${body} ${cmt.body}`
+          body: `${body} ${cmt.body ?? ''}`
         })
       } else {
         await this.create(body, target)
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       core.warning(`Failed to prepend comment: ${e}`)
     }
   }
 
-  async find_comment_with_tag(tag: string, target: number) {
+  async find_comment_with_tag(
+    tag: string,
+    target: number
+  ): Promise<IssueComment | null> {
     try {
       const comments = await this.list_comments(target)
       for (const cmt of comments) {
@@ -430,14 +463,14 @@ ${chain}
       }
 
       return null
-    } catch (e: any) {
+    } catch (e: unknown) {
       core.warning(`Failed to find comment with tag: ${e}`)
       return null
     }
   }
 
-  async list_comments(target: number) {
-    const all_comments: any[] = []
+  async list_comments(target: number): Promise<IssueComment[]> {
+    const all_comments: IssueComment[] = []
     let page = 1
     try {
       for (;;) {
@@ -448,7 +481,7 @@ ${chain}
           page,
           per_page: 100
         })
-        all_comments.push(...comments)
+        all_comments.push(...(comments as IssueComment[]))
         page++
         if (!comments || comments.length < 100) {
           break
@@ -456,8 +489,8 @@ ${chain}
       }
 
       return all_comments
-    } catch (e: any) {
-      console.warn(`Failed to list comments: ${e}`)
+    } catch (e: unknown) {
+      core.warning(`Failed to list comments: ${e}`)
       return all_comments
     }
   }

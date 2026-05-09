@@ -26965,6 +26965,7 @@ const retry = async (fn, args, times) => {
             continue;
         }
     }
+    throw new Error('retry: exhausted all attempts without success');
 };
 
 ;// CONCATENATED MODULE: ./lib/bot.js
@@ -27001,11 +27002,9 @@ class Bot {
             [response, new_ids] = await this.chat_(message, ids);
         }
         catch (e) {
-            core.warning(`Failed to chat: ${e}, backtrace: ${e.stack}`);
+            core.warning(`Failed to chat: ${e}, backtrace: ${e instanceof Error ? e.stack : ''}`);
         }
-        finally {
-            return [response, new_ids];
-        }
+        return [response, new_ids];
     };
     chat_ = async (message, ids) => {
         // record timing
@@ -27028,7 +27027,7 @@ class Bot {
                 response = await retry(this.api.sendMessage.bind(this.api), [message, opts], this.options.openai_retries);
             }
             catch (e) {
-                core.info(`response: ${response}, failed to stringify: ${e}, backtrace: ${e.stack}`);
+                core.info(`response: ${JSON.stringify(response)}, failed to stringify: ${e}, backtrace: ${e instanceof Error ? e.stack : ''}`);
             }
             const end = Date.now();
             core.info(`response: ${JSON.stringify(response)}`);
@@ -27356,7 +27355,7 @@ ${chain}
             return all_comments;
         }
         catch (e) {
-            console.warn(`Failed to list review comments: ${e}`);
+            _actions_core__WEBPACK_IMPORTED_MODULE_0__.warning(`Failed to list review comments: ${e}`);
             return all_comments;
         }
     }
@@ -27400,7 +27399,7 @@ ${chain}
                     owner: repo.owner,
                     repo: repo.repo,
                     comment_id: cmt.id,
-                    body: `${cmt.body} ${body}`
+                    body: `${cmt.body ?? ''} ${body}`
                 });
             }
             else {
@@ -27419,7 +27418,7 @@ ${chain}
                     owner: repo.owner,
                     repo: repo.repo,
                     comment_id: cmt.id,
-                    body: `${body} ${cmt.body}`
+                    body: `${body} ${cmt.body ?? ''}`
                 });
             }
             else {
@@ -27466,7 +27465,7 @@ ${chain}
             return all_comments;
         }
         catch (e) {
-            console.warn(`Failed to list comments: ${e}`);
+            _actions_core__WEBPACK_IMPORTED_MODULE_0__.warning(`Failed to list comments: ${e}`);
             return all_comments;
         }
     }
@@ -27498,7 +27497,7 @@ async function run() {
         bot = new _bot_js__WEBPACK_IMPORTED_MODULE_1__/* .Bot */ .r(options);
     }
     catch (e) {
-        _actions_core__WEBPACK_IMPORTED_MODULE_0__.warning(`Skipped: failed to create bot, please check your openai_api_key: ${e}, backtrace: ${e.stack}`);
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__.warning(`Skipped: failed to create bot, please check your openai_api_key: ${e}, backtrace: ${e instanceof Error ? e.stack : ''}`);
         return;
     }
     try {
@@ -27519,7 +27518,7 @@ async function run() {
             _actions_core__WEBPACK_IMPORTED_MODULE_0__.setFailed(`Failed to run: ${e.message}, backtrace: ${e.stack}`);
         }
         else {
-            _actions_core__WEBPACK_IMPORTED_MODULE_0__.setFailed(`Failed to run: ${e}, backtrace: ${e.stack}`);
+            _actions_core__WEBPACK_IMPORTED_MODULE_0__.setFailed(`Failed to run: ${e}`);
         }
     }
 }
@@ -29368,7 +29367,7 @@ const handleReviewComment = async (bot, options, prompts) => {
             // get summary of the PR
             const summary = await commenter.find_comment_with_tag(_commenter_js__WEBPACK_IMPORTED_MODULE_2__/* .SUMMARIZE_TAG */ .Rp, pull_number);
             if (summary) {
-                inputs.summary = summary.body;
+                inputs.summary = summary.body ?? '';
             }
             // begin comment generation
             const [, comment_begin_ids] = await bot.chat(prompts.render_comment_beginning(inputs), {});
@@ -29837,7 +29836,7 @@ Tips:
                     }
                 }
                 catch (e) {
-                    core.warning(`Failed to get comments: ${e}, skipping. backtrace: ${e.stack}`);
+                    core.warning(`Failed to get comments: ${e}, skipping. backtrace: ${e instanceof Error ? e.stack : ''}`);
                 }
                 try {
                     const [response, patch_ids] = await bot.chat(prompts.render_review_patch(ins), next_review_ids);
@@ -29853,7 +29852,7 @@ Tips:
                 }
                 catch (e) {
                     core.warning(`Failed to comment: ${e}, skipping.
-        backtrace: ${e.stack}
+        backtrace: ${e instanceof Error ? e.stack : ''}
         filename: ${filename}
         line: ${line}
         patch: ${patch}`);

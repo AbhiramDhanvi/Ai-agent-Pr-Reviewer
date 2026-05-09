@@ -4,6 +4,7 @@ import {Octokit} from '@octokit/action'
 import {Bot} from './bot.js'
 import {
   Commenter,
+  ReviewComment,
   COMMENT_REPLY_TAG,
   COMMENT_TAG,
   SUMMARIZE_TAG
@@ -24,7 +25,7 @@ export const handleReviewComment = async (
   bot: Bot,
   options: Options,
   prompts: Prompts
-) => {
+): Promise<void> => {
   const commenter: Commenter = new Commenter()
   const inputs: Inputs = new Inputs()
 
@@ -72,7 +73,10 @@ export const handleReviewComment = async (
     inputs.filename = comment.path
 
     const {chain: comment_chain, topLevelComment} =
-      await commenter.get_conversation_chain(pull_number, comment)
+      await commenter.get_conversation_chain(
+        pull_number,
+        comment as ReviewComment
+      )
     inputs.comment_chain = comment_chain
 
     // check whether this chain contains replies from the bot
@@ -131,7 +135,7 @@ export const handleReviewComment = async (
         pull_number
       )
       if (summary) {
-        inputs.summary = summary.body
+        inputs.summary = summary.body ?? ''
       }
 
       // begin comment generation
